@@ -13,6 +13,128 @@ Fork it, rename `Checkout` into whatever you're building (an invoice, a ticket, 
 
 ---
 
+## Aevum Pay (this submission)
+
+**A consumer tUSD8 wallet for QDay Aevum** — send, receive, request invoices, and set money aside — with two
+platform primitives underneath that a plain wallet doesn't have:
+
+- **`AevumNames`** — human payment handles (`@ada` → address) as ERC-721s, so people send to names, not hex.
+- **`SessionVault`** — an owner-funded budget an AI agent can spend inside hard on-chain caps (per-payment,
+  per-day, lifetime, expiry, recipient allowlist), pausable and revocable by the owner at any time.
+- **ERC-6551 token-bound accounts + `HandleMarketplace`** — each handle can own a smart account whose funds
+  move with the NFT, and handles trade through a minimal escrow marketplace. Buying a handle buys its wallet.
+
+**Problem.** Agents that pay for APIs/services need spending authority, but giving an agent a wallet key is
+unbounded trust. Humans paying each other face 42-char hex addresses (one wrong character = lost funds).
+Merchants/agent platforms need a standard way to invoice an agent and settle in stablecoin.
+
+**User journey.** Connect wallet → balance and recent activity read live from Aevum → send by `@handle`,
+pasted address, or saved contact → review screen shows handle + full resolved address (the handle is
+re-resolved at confirmation; if it changed hands, the send blocks) → slide to confirm → receipt with explorer
+link. Merchants create an x402 invoice link; payers sign one EIP-3009 authorization and the facilitator settles.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph Consumer["Aevum Pay app (Next.js + wagmi)"]
+    UI[Dashboard / Send / Request]
+    HK["useHandleLookup<br/>AevumNames.resolve"]
+    LW["useLiveWallet<br/>balance + Transfer logs<br/>(1,000-block chunks)"]
+  end
+  Wallet[User wallet<br/>signs tx / typed data]
+  subgraph Chain["Aevum testnet 44005"]
+    TUSD8[(tUSD8)]
+    NAMES[AevumNames<br/>ERC-721 handles]
+    VAULT[SessionVault<br/>agent caps]
+  end
+  Fac[QDay facilitator<br/>signet.qday.info]
+  Gate["@qday/sdk PaymentGate<br/>(merchant server)"]
+  Agent[AI agent<br/>scoped key]
+
+  UI --> Wallet
+  Wallet -->|ERC-20 transfer| TUSD8
+  HK --> NAMES
+  LW --> TUSD8
+  Gate -->|offers / verify / settle| Fac
+  Fac -->|transferWithAuthorization| TUSD8
+  Agent -->|pay within caps| VAULT
+  VAULT -->|Drawn| TUSD8
+```
+
+### Deployed on Aevum testnet (44005)
+
+| Contract | Address | Explorer |
+|---|---|---|
+| tUSD8 (platform token) | `0x456569838f1d43009A91ebA4263147Afd7233483` | [address](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
+| `AevumNames` (this project) | `0x771b95d4e5a3c64FaeA479a5A6f3Db478545B449` | [address](https://explorer-test.qday.info/address/0x771b95d4e5a3c64FaeA479a5A6f3Db478545B449) |
+| `SessionVault` (this project) | `0xab550db965a24184AabE7aE52D682F68314BdcF4` | [address](https://explorer-test.qday.info/address/0xab550db965a24184AabE7aE52D682F68314BdcF4) |
+| `ERC6551Registry` (this project, minimal profile) | `0x79C646976db339D46A1B1646c82AE2bb431E56a5` | [address](https://explorer-test.qday.info/address/0x79C646976db339D46A1B1646c82AE2bb431E56a5) |
+| `HandleMarketplace` (this project) | `0x00DA74179B62dd3fd59991C5c2953b1A211d3308` | [address](https://explorer-test.qday.info/address/0x00DA74179B62dd3fd59991C5c2953b1A211d3308) |
+
+`@ada` is claimed by the deployer wallet (see the claim tx in the ledger). Full transaction history — funding,
+deploys, the agent-session demo (deposit → caps → agent pays → revoke → withdraw) with explorer links and gas
+costs — is in [`docs/TESTNET_TRANSACTIONS.md`](docs/TESTNET_TRANSACTIONS.md). A paced, reproducible walkthrough
+is in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md), and [`docs/TRACKS.md`](docs/TRACKS.md) maps each
+track-suggested library/protocol (Sablier, ERC-4337, ERC-8004, ERC-6551, IPFS, agent frameworks,
+indexing) to what is integrated, substituted, or verifiably unavailable on Aevum.
+
+### Environment variables (Aevum Pay additions)
+
+Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant subset:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_NETWORKS` | yes | Networks offered, first is default, e.g. `aevum,fork` |
+| `NEXT_PUBLIC_NAMES_AEVUM` / `_FORK` / `_LOCAL` | no | Your `AevumNames` registry per network (above). Unset = demo handles only |
+| `QDAY_API_KEY` | for invoice settlement | Merchant Portal `qday_test_…` key (server-only). Names the merchant and marks `payTo` alive for the facilitator |
+| `QDAY_PAY_TO` | no | Default invoice recipient when a request names none |
+| `QDAY_FACILITATOR_URL` / `QDAY_MERCHANT_API_URL` | no | Service overrides (defaults: `signet.qday.info` sandbox / Portal merchant API) |
+
+### Safety, trust and controls
+
+- **No custody.** The app never holds keys or funds. Transfers are signed by the user's wallet; the server
+  holds no user keys (the kit relayer's optional gas key is separate, test-only, and rate-limited).
+- **Handle-change guard.** At confirmation the recipient handle is re-resolved on-chain; if it now points to a
+  different address, the send is blocked with a plain-language warning.
+- **Agent least-privilege.** A `SessionVault` agent key can only pay the vault's funds, only to allowlisted
+  recipients, only within per-payment/daily/lifetime caps and expiry. Owner can pause, re-cap, or revoke
+  instantly; revocation never moves the owner's remaining balance.
+- **Auditability.** Every payment links to its explorer transaction; every project testnet transaction is
+  listed in `docs/TESTNET_TRANSACTIONS.md`; agent spends emit `Drawn` events.
+- **Honest demo states.** With no wallet connected the UI runs on labelled demo data. The Savings bucket is a
+  local demo ledger (no vault contract yet) and is labelled as such in-app; Main is live once a wallet connects.
+
+### Known constraints (verified, not assumed)
+
+- **QDay's `@qday-io/sdk` / CLI are not published yet.** The wiki says verbatim they *"launch in Q1 2027 and are
+  not yet published on npm. Code on this page shows the planned API"*; both packages return npm `E404` today.
+  The published `@qday/sdk@0.7.0` is the merchant x402 SDK used here for invoices. There is likewise no
+  published testnet bundler/paymaster endpoint for direct ERC-4337 sending (`bundler.qday.io` et al. do not
+  resolve), so consumer sends use EOA wallets and agent caps use our own `SessionVault` policy contract.
+- **Invoice settlement** needs a Merchant Portal API key with the `payTo` registered as a business account.
+  Without it, offer creation works live (verified) but the facilitator refuses settlement with
+  `merchant_not_alive` (also verified). See the demo script.
+- **Aevum quirks:** ~1s blocks, `eth_getLogs` capped at 1,000 blocks per call (the app scans backwards in
+  chunks and stops early), HTTPS-only RPC, Shanghai EVM. Details in [Things that differ](#things-that-differ-from-ethereum).
+- Invoices and demo-mode state live in server/user memory; a production deploy needs a shared store.
+
+### Roadmap and business model
+
+- **Now:** consumer send/receive/request on testnet; merchant x402 invoices; agent budget sessions.
+- **Next:** Portal-key settlement enabled per merchant; persistent invoice store; account-abstraction signer
+  behind the existing `QDay` facilitator schemes when QDay publishes its AA SDK/endpoints. The pay app's
+  `/agents` route already covers session management (create/pause/revoke, remaining caps, `Drawn` feed).
+- **Tiered approvals (v2, designed not yet built):** spends above a per-session threshold stop being
+  auto-approved and instead create an on-chain payment request the owner approves (`requestPayment` →
+  owner `approveRequest` → executes), while spends inside the threshold keep settling instantly. That turns
+  the current pre-authorized caps into a Ramp-style approval workflow without weakening the caps themselves.
+- **Model:** free consumer wallet; merchants pay the facilitator's settlement economics on invoice volume;
+  agent-budget sessions become a per-seat/per-workspace SaaS for teams deploying paying agents.
+  Distribution: wallet-first consumer app + shareable invoice links (no merchant integration needed to start).
+
+---
+
 ## Contents
 
 - [Quickstart (5 minutes, no funds needed)](#quickstart-5-minutes-no-funds-needed)
@@ -196,7 +318,7 @@ Code to read, in order:
 2. [`contracts/test/Checkout.t.sol`](contracts/test/Checkout.t.sol): every rule above as a test
 3. [`contracts/test/fork/AevumFork.t.sol`](contracts/test/fork/AevumFork.t.sol): the same flows against the real tUSD8
 4. [`examples/src/pay-gasless.ts`](examples/src/pay-gasless.ts): sign + relay in about 40 lines
-5. [`web/src/app/checkout/page.tsx`](web/src/app/checkout/page.tsx): both modes in the UI
+5. [`web/src/app/(site)/checkout/page.tsx`](web/src/app/(site)/checkout/page.tsx): both modes in the UI
 
 ---
 
@@ -218,19 +340,26 @@ Code to read, in order:
 ```
 contracts/            Foundry project
   src/Checkout.sol      the example contract
+  src/AevumNames.sol    ERC-721 payment handles (@ada -> address), deployed on testnet
+  src/SessionVault.sol  owner-funded agent budgets with hard caps, deployed on testnet
   src/mocks/MockUSD8.sol  local tUSD8 stand-in (anyone can mint)
   test/                 unit tests + test/fork (real tUSD8 on a fork)
-  script/Deploy.s.sol   deploys to anvil, a fork or Aevum
+  script/Deploy.s.sol   deploys Checkout to anvil, a fork or Aevum
+  script/DeployPay.s.sol  deploys SessionVault + AevumNames
 packages/aevum/       chain config, ABIs, EIP-3009 typed data, getLogsChunked
 web/                  Next.js app (wagmi + RainbowKit)
-  src/app/page.tsx        Setup check
-  src/app/checkout/       standard + gasless checkout
-  src/app/receipts/       receipt read from the chain
-  src/app/activity/       Paid events, read in 1,000-block chunks
+  src/app/(pay)/          Aevum Pay consumer UI (dashboard, send, request/invoice, savings, add, settings)
+  src/app/(site)/setup/   Setup check
+  src/app/(site)/checkout/  standard + gasless checkout
+  src/app/(site)/receipts/  receipt read from the chain
+  src/app/(site)/setup/activity/  Paid events, read in 1,000-block chunks
   src/app/api/relay/      gasless relayer (server-side)
-  src/app/globals.css     every color and font; edit to rebrand
+  src/app/api/invoices/   x402 invoice offers + settlement (@qday/sdk)
+  src/app/pay.css         Aevum Pay design tokens and components
+  src/app/globals.css     developer-site color and font; edit to rebrand
 examples/             runnable TypeScript scripts
 tools/check-shanghai.mjs  fails the build on Cancun-only opcodes
+docs/                 demo script, testnet transaction ledger, platform analysis
 LICENSE, NOTICE.md     MIT license and third-party licenses
 ```
 
@@ -249,6 +378,8 @@ make fork           Local copy of Aevum testnet on 127.0.0.1:8555 (chain 440050)
 make deploy-local   Deploy MockUSD8 + Checkout to `make anvil`
 make deploy-fork    Deploy Checkout (real tUSD8) to `make fork`
 make deploy-aevum   Deploy Checkout to Aevum testnet (ACCOUNT=<keystore>)
+make deploy-pay-aevum  Deploy SessionVault + AevumNames to Aevum testnet (ACCOUNT=<keystore>)
+make deploy-pay-fork   Deploy SessionVault + AevumNames to `make fork`
 make mint           `make anvil` only: mint MockUSD8 (TO=, CHECKOUT=, AMOUNT=)
 make deal           `make fork` only: give TO tUSD8 and tQDAY
 make dev            Start the web app on http://localhost:3000

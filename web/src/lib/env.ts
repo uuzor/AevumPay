@@ -10,6 +10,14 @@ export interface Network {
   chain: Chain;
   /** Your Checkout on this network, if you deployed one. */
   checkout?: Address;
+  /** The AevumNames registry on this network, if you deployed one. */
+  names?: Address;
+  /** The HandleMarketplace on this network, if you deployed one. */
+  market?: Address;
+  /** The ERC-6551 registry on this network, if you deployed one. */
+  tbaRegistry?: Address;
+  /** The SessionVault on this network, if you deployed one. */
+  vault?: Address;
   /** Only scan events from this block onward on the Activity page. */
   deployBlock?: bigint;
   /** Explorer links only make sense on the real testnet. */
@@ -26,6 +34,10 @@ const all: Record<NetworkKey, Network> = {
     label: "Aevum testnet",
     chain: aevumTestnet,
     checkout: address(process.env.NEXT_PUBLIC_CHECKOUT_AEVUM),
+    names: address(process.env.NEXT_PUBLIC_NAMES_AEVUM),
+    market: address(process.env.NEXT_PUBLIC_MARKETPLACE_AEVUM),
+    tbaRegistry: address(process.env.NEXT_PUBLIC_TBA_REGISTRY_AEVUM),
+    vault: address(process.env.NEXT_PUBLIC_VAULT_AEVUM),
     deployBlock: block(process.env.NEXT_PUBLIC_DEPLOY_BLOCK_AEVUM),
     hasExplorer: true,
   },
@@ -34,6 +46,10 @@ const all: Record<NetworkKey, Network> = {
     label: "Local fork",
     chain: aevumFork,
     checkout: address(process.env.NEXT_PUBLIC_CHECKOUT_FORK),
+    names: address(process.env.NEXT_PUBLIC_NAMES_FORK),
+    market: address(process.env.NEXT_PUBLIC_MARKETPLACE_FORK),
+    tbaRegistry: address(process.env.NEXT_PUBLIC_TBA_REGISTRY_FORK),
+    vault: address(process.env.NEXT_PUBLIC_VAULT_FORK),
     deployBlock: block(process.env.NEXT_PUBLIC_DEPLOY_BLOCK_FORK),
     hasExplorer: false,
   },
@@ -42,6 +58,10 @@ const all: Record<NetworkKey, Network> = {
     label: "Local anvil",
     chain: localAnvil,
     checkout: address(process.env.NEXT_PUBLIC_CHECKOUT_LOCAL),
+    names: address(process.env.NEXT_PUBLIC_NAMES_LOCAL),
+    market: address(process.env.NEXT_PUBLIC_MARKETPLACE_LOCAL),
+    tbaRegistry: address(process.env.NEXT_PUBLIC_TBA_REGISTRY_LOCAL),
+    vault: address(process.env.NEXT_PUBLIC_VAULT_LOCAL),
     deployBlock: undefined,
     hasExplorer: false,
   },
