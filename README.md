@@ -71,6 +71,7 @@ flowchart LR
 | `SessionVault` (this project) | `0xab550db965a24184AabE7aE52D682F68314BdcF4` | [address](https://explorer-test.qday.info/address/0xab550db965a24184AabE7aE52D682F68314BdcF4) |
 | `ERC6551Registry` (this project, minimal profile) | `0x79C646976db339D46A1B1646c82AE2bb431E56a5` | [address](https://explorer-test.qday.info/address/0x79C646976db339D46A1B1646c82AE2bb431E56a5) |
 | `HandleMarketplace` (this project) | `0x00DA74179B62dd3fd59991C5c2953b1A211d3308` | [address](https://explorer-test.qday.info/address/0x00DA74179B62dd3fd59991C5c2953b1A211d3308) |
+| `Checkout` (kit contract, gasless EIP-3009 rail) | `0x117380F467c30E420E710725F5D1906c4A097a0D` | [address](https://explorer-test.qday.info/address/0x117380F467c30E420E710725F5D1906c4A097a0D) |
 
 `@ada` is claimed by the deployer wallet (see the claim tx in the ledger). Full transaction history — funding,
 deploys, the agent-session demo (deposit → caps → agent pays → revoke → withdraw) with explorer links and gas
@@ -129,6 +130,16 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
   auto-approved and instead create an on-chain payment request the owner approves (`requestPayment` →
   owner `approveRequest` → executes), while spends inside the threshold keep settling instantly. That turns
   the current pre-authorized caps into a Ramp-style approval workflow without weakening the caps themselves.
+- **Long-term product vision.** Each account holds USD-stable balances, and every human or agent gets a
+  scoped wallet with rules: per-day budget, merchant/API allowlists, per-transaction cap, and approval
+  thresholds that ping the human (Telegram/WhatsApp) before money moves. An agent can buy data, pay a
+  freelancer, reorder inventory, or settle an API bill while the human sees a clean ledger and revokes
+  access in one tap. Under the hood: x402 (+ AP2) for agent-to-service payments and card rails for merchants
+  that still need them, with off-ramp to local bank accounts built in through partners. The wedge is small
+  operators with too many subscriptions and vendors — freelancers, solo e-commerce sellers, small agencies,
+  and cross-border contractors who earn in USD but need local currency: pay vendors and tools without handing
+  each one a card, and get paid without waiting for a bank to clear. (Roadmap, not shipped: approval pings,
+  AP2/card rails, and fiat off-ramp require partners and mainnet.)
 - **Model:** free consumer wallet; merchants pay the facilitator's settlement economics on invoice volume;
   agent-budget sessions become a per-seat/per-workspace SaaS for teams deploying paying agents.
   Distribution: wallet-first consumer app + shareable invoice links (no merchant integration needed to start).

@@ -30,9 +30,12 @@ function ReviewScreen() {
   const displayHandle = handle || contact?.handle || "";
   const name = contact?.name ?? (displayHandle || (address ? shortAddress(address) : ""));
 
-  // Re-resolve the handle at confirmation time. If the name now points somewhere
-  // else on chain, stop: paying the address resolved minutes ago is how funds vanish.
-  const lookup = useHandleLookup(handleParam);
+  // Confirmation of Payee, lite: re-resolve the handle at confirmation time —
+  // whether it came from the URL or from a saved contact. If the name now points
+  // somewhere else on chain, stop: paying the address resolved minutes ago (or
+  // saved months ago) is how funds vanish.
+  const contactHandleName = contact?.handle?.replace(/^@+/, "") ?? "";
+  const lookup = useHandleLookup(handleParam || contactHandleName);
   const handleChanged =
     lookup.state === "found" &&
     lookup.source === "chain" &&

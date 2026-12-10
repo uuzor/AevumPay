@@ -89,6 +89,8 @@ cast call 0xab550db965a24184AabE7aE52D682F68314BdcF4 \
    (`QDAY_API_KEY` in the server env). Without it the facilitator refuses with `merchant_not_alive` —
    we reproduced exactly that refusal on 2026-12-09, and the UI surfaces it in plain language. With the
    key set, the same flow settles on-chain; gas is sponsored by the facilitator.
+   The kit's gasless Checkout rail is also live on testnet (ledger #31–#32): buyer signs EIP-3009
+   off-chain, relayer submits — try it on the `/checkout` page ("Gasless" mode when the relay is enabled).
 
 ## 4:30 — Safety recap (30s)
 

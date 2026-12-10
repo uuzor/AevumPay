@@ -85,6 +85,20 @@ Minimal-profile ERC-6551 registry/account deployed (self-contained accounts,
 Balances after tx #30: deployer 4.55 tUSD8 + 0.978575447 tQDAY · agent 0.11 tUSD8 ·
 recipient 0.25 tUSD8 · `@ada` TBA 0.09 tUSD8 · `@ada` and `@bob` both owned by deployer again.
 
+## 2026-12-10 — Checkout deployment + gasless payment proof
+
+Deployed the kit `Checkout` (merchant = deployer) so the standard + gasless EIP-3009 rail is live on
+testnet, then proved a gasless payment end-to-end with `examples/src/pay-gasless.ts`: agent buyer
+(`0x065C…D2b`) signed off-chain, deployer relayer submitted — buyer paid 0 gas.
+
+| # | Kind | Time (UTC) | Block | Tx | Amount / gas | Explorer |
+|---|------|-----------|-------|----|--------------|----------|
+| 31 | Deploy `Checkout` | 2026-12-10 | — | `0x7b56feb40afae7d6460beb61b2ff1762708fdbe3da779df4930435229df4b555` | → `0x117380F467c30E420E710725F5D1906c4A097a0D` | [tx](https://explorer-test.qday.info/tx/0x7b56feb40afae7d6460beb61b2ff1762708fdbe3da779df4930435229df4b555) |
+| 32 | Gasless payment (`payWithAuthorization`) | 2026-12-10 | 5,355,278 | `0x6034738adb5509b575b7a9b764b18b8b2ebad5e8a3ba18603a6899cf45667b01` | 0.1 tUSD8 agent → merchant (relayer-paid gas) | [tx](https://explorer-test.qday.info/tx/0x6034738adb5509b575b7a9b764b18b8b2ebad5e8a3ba18603a6899cf45667b01) |
+
+Balances after tx #32 (derived from tx amounts): deployer 4.65 tUSD8 · agent 0.01 tUSD8.
+App relay check after restart: `GET /api/relay?chainId=44005` → `{"enabled":true,...}`.
+
 ## Template for future rows
 
 | # | Kind | Time (UTC) | Block | Tx | Amount / gas | Explorer |
