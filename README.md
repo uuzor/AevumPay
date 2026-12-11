@@ -1,37 +1,56 @@
-# Aevum Starter Kit
+# Aevum Pay
 
-Everything you need to build and demo a stablecoin app on **QDay Aevum testnet** (chain `44005`):
+**A stablecoin cross-border mobile payment app — for you and your agent.**
 
-- **Contracts (Foundry):** `Checkout.sol`, a minimal pay-per-order contract with two payment modes, plus tests that run against the real tUSD8 on a local fork.
-- **Web app (Next.js):** a setup checker, a checkout with standard and gasless payments, on-chain receipts and an activity feed. Connect with MetaMask, Rabby, any browser wallet, or WalletConnect.
-- **TypeScript examples:** sign and relay a gasless payment, read events past the 1,000-block log limit, and check a wallet's setup.
-- **`@aevum-kit/aevum`:** chain config, ABIs and helpers shared by all of the above. Import it in your own code.
+Aevum Pay is a mobile-first wallet for USD-stable money (tUSD8) on QDay Aevum. You hold a dollar-denominated
+balance you can spend anywhere, receive from anyone, and set aside — and your AI agent gets its own scoped
+budget inside caps **you** set on-chain, never your wallet key.
 
-Fork it, rename `Checkout` into whatever you're building (an invoice, a ticket, payroll, a pledge), and keep the plumbing.
+> **Testnet.** Aevum Pay runs on QDay Aevum testnet (chain `44005`). tUSD8 and tQDAY are test tokens with no
+> real-world value. Contracts, payments and transfers happen on Aevum testnet.
 
-> **Judging counts activity on Aevum.** Contracts, payments and transfers must happen on Aevum testnet. Settling only on another chain (for example x402 on Base) doesn't count.
+## For you
 
----
+- **Send across borders by name, not hex.** Pay any person, freelancer, merchant or agent with a human
+  `@handle` (`AevumNames`, ERC-721 payment handles), a pasted address, or a saved contact. The review screen
+  re-resolves the handle at confirmation — if it changed hands, the send blocks instead of paying the wrong
+  wallet.
+- **A dollar balance that moves at internet speed.** No correspondent banks, no waiting days for a cross-border
+  transfer to clear, no card needed to pay a vendor on the other side of the world. Balances and recent
+  activity read live from Aevum once your wallet connects; the app never shows demo amounts.
+- **Request and get paid.** Create a shareable x402 invoice link — anyone with it pays your wallet in tUSD8
+  with one signature, settled on-chain (gas sponsored by the facilitator).
+- **Set money aside.** Savings is your real SessionVault balance: deposit from Main, withdraw anytime.
+- **Own your name.** Handles can own an ERC-6551 token-bound account and trade on the `HandleMarketplace` —
+  buying a handle buys its wallet, funds included.
 
-## Aevum Pay (this submission)
+## For your agent
 
-**A consumer tUSD8 wallet for QDay Aevum** — send, receive, request invoices, and set money aside — with two
-platform primitives underneath that a plain wallet doesn't have:
+Agents that pay for APIs, data, tools and services need spending authority — but an agent holding your wallet
+key is unbounded trust. Aevum Pay gives your agent a **SessionVault** budget instead:
 
-- **`AevumNames`** — human payment handles (`@ada` → address) as ERC-721s, so people send to names, not hex.
-- **`SessionVault`** — an owner-funded budget an AI agent can spend inside hard on-chain caps (per-payment,
-  per-day, lifetime, expiry, recipient allowlist), pausable and revocable by the owner at any time.
-- **ERC-6551 token-bound accounts + `HandleMarketplace`** — each handle can own a smart account whose funds
-  move with the NFT, and handles trade through a minimal escrow marketplace. Buying a handle buys its wallet.
+- Funded by you (deposit tUSD8), spent by the agent only inside hard on-chain caps: **per-payment, per-day and
+  lifetime limits, an expiry, and an optional recipient allowlist**.
+- **Pause or revoke instantly**, any time. Revoking never moves your remaining balance — it stays yours to
+  withdraw.
+- Every agent payment emits a `Drawn` event, so your Recent agent spend feed is a clean, auditable ledger of
+  exactly what your agent bought, when, and for how much.
 
-**Problem.** Agents that pay for APIs/services need spending authority, but giving an agent a wallet key is
-unbounded trust. Humans paying each other face 42-char hex addresses (one wrong character = lost funds).
-Merchants/agent platforms need a standard way to invoice an agent and settle in stablecoin.
+Your agent can reorder stock, settle an API bill or pay a subscription while you sleep — inside the fence you
+built — and the human wallet keeps full custody throughout.
 
-**User journey.** Connect wallet → balance and recent activity read live from Aevum → send by `@handle`,
-pasted address, or saved contact → review screen shows handle + full resolved address (the handle is
-re-resolved at confirmation; if it changed hands, the send blocks) → slide to confirm → receipt with explorer
-link. Merchants create an x402 invoice link; payers sign one EIP-3009 authorization and the facilitator settles.
+**Problem.** Cross-border payments are slow and card-bound; humans paying each other face 42-char hex
+addresses (one wrong character = lost funds); and agents that pay for APIs/services need spending authority
+without unbounded trust. Merchants and agent platforms need a standard way to invoice an agent and settle in
+stablecoin. Aevum Pay is built for exactly that intersection: **stablecoin payments for people, with scoped
+spending power for their agents**.
+
+**User journey (mobile-first).** Open the app → connect wallet → balance and recent activity read live from
+Aevum → send by `@handle`, pasted address, or saved contact → review screen shows handle + full resolved
+address (the handle is re-resolved at confirmation; if it changed hands, the send blocks) → slide to confirm →
+receipt with explorer link. Merchants create an x402 invoice link; payers sign one EIP-3009 authorization and
+the facilitator settles. Agents operate in parallel inside their SessionVault caps, and their spends land in the
+same ledger.
 
 ### Architecture
 
@@ -87,7 +106,7 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
 | Variable | Required | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_NETWORKS` | yes | Networks offered, first is default, e.g. `aevum,fork` |
-| `NEXT_PUBLIC_NAMES_AEVUM` / `_FORK` / `_LOCAL` | no | Your `AevumNames` registry per network (above). Unset = demo handles only |
+| `NEXT_PUBLIC_NAMES_AEVUM` / `_FORK` / `_LOCAL` | no | Your `AevumNames` registry per network (above). Unset = handles don't resolve (paste 0x addresses to pay); there is no demo-handle fallback |
 | `QDAY_API_KEY` | for invoice settlement | Merchant Portal `qday_test_…` key (server-only). Names the merchant and marks `payTo` alive for the facilitator |
 | `QDAY_PAY_TO` | no | Default invoice recipient when a request names none |
 | `QDAY_FACILITATOR_URL` / `QDAY_MERCHANT_API_URL` | no | Service overrides (defaults: `signet.qday.info` sandbox / Portal merchant API) |
@@ -104,8 +123,10 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
   instantly; revocation never moves the owner's remaining balance.
 - **Auditability.** Every payment links to its explorer transaction; every project testnet transaction is
   listed in `docs/TESTNET_TRANSACTIONS.md`; agent spends emit `Drawn` events.
-- **Honest demo states.** With no wallet connected the UI runs on labelled demo data. The Savings bucket is a
-  local demo ledger (no vault contract yet) and is labelled as such in-app; Main is live once a wallet connects.
+- **No demo money.** With no wallet connected (or on the wrong network) balances, savings and activity render
+  empty/connect states — never seeded amounts. Main reads the wallet's live tUSD8 balance, the net-flow chart
+  is bucketed from real transfer timestamps, and Savings is the real SessionVault balance with on-chain
+  deposit/withdraw moves. Unclaimed handles never resolve to invented addresses.
 
 ### Known constraints (verified, not assumed)
 
@@ -119,11 +140,13 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
   `merchant_not_alive` (also verified). See the demo script.
 - **Aevum quirks:** ~1s blocks, `eth_getLogs` capped at 1,000 blocks per call (the app scans backwards in
   chunks and stops early), HTTPS-only RPC, Shanghai EVM. Details in [Things that differ](#things-that-differ-from-ethereum).
-- Invoices and demo-mode state live in server/user memory; a production deploy needs a shared store.
+- Invoices live in server memory (a restart forgets them); saved contacts persist in the browser only. A
+  production deploy needs a shared store for invoices.
 
 ### Roadmap and business model
 
-- **Now:** consumer send/receive/request on testnet; merchant x402 invoices; agent budget sessions.
+- **Now:** mobile cross-border send/receive/request on testnet with live-only balances and activity (no demo
+  data); merchant x402 invoices; agent budget sessions; Savings wired to the SessionVault.
 - **Next:** Portal-key settlement enabled per merchant; persistent invoice store; account-abstraction signer
   behind the existing `QDay` facilitator schemes when QDay publishes its AA SDK/endpoints. The pay app's
   `/agents` route already covers session management (create/pause/revoke, remaining caps, `Drawn` feed).
@@ -158,7 +181,7 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
 - [Things that differ from Ethereum](#things-that-differ-from-ethereum)
 - [Project layout](#project-layout)
 - [Commands](#commands)
-- [Submitting your project](#submitting-your-project)
+- [On-chain activity](#on-chain-activity)
 - [FAQ](#faq)
 
 ---
@@ -168,8 +191,8 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
 You need [Node 22+](https://nodejs.org), [pnpm](https://pnpm.io/installation) and [Foundry](https://book.getfoundry.sh/getting-started/installation) (`foundryup`).
 
 ```bash
-git clone --recursive https://github.com/qday-io/aevum-starter-kit.git
-cd aevum-starter-kit
+git clone --recursive https://github.com/uuzor/AevumPay.git
+cd AevumPay
 make install          # Solidity libs + JS packages
 make check            # build, Shanghai opcode check, unit tests, fork tests
 ```
@@ -260,7 +283,7 @@ forge verify-contract <address> src/Checkout.sol:Checkout --chain-id 44005 \
 
 Deploy your contract first ([above](#deploy-to-aevum-testnet)), then:
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit&root-directory=web&project-name=aevum-starter-kit&repository-name=aevum-starter-kit&env=NEXT_PUBLIC_NETWORKS%2CNEXT_PUBLIC_CHECKOUT_AEVUM%2CTRUSTED_IP_HEADER&envDefaults=%7B%22NEXT_PUBLIC_NETWORKS%22%3A%22aevum%22%2C%22TRUSTED_IP_HEADER%22%3A%22x-vercel-forwarded-for%22%7D&envDescription=Your%20Checkout%20address%20from%20%60make%20deploy-aevum%60.%20Add%20RELAYER_PRIVATE_KEY%20later%20in%20Project%20Settings%20to%20turn%20on%20gasless%20checkout.&envLink=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit%23deploy-the-web-app-to-vercel)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fuuzor%2FAevumPay&root-directory=web&project-name=aevum-starter-kit&repository-name=AevumPay&env=NEXT_PUBLIC_NETWORKS%2CNEXT_PUBLIC_CHECKOUT_AEVUM%2CTRUSTED_IP_HEADER&envDefaults=%7B%22NEXT_PUBLIC_NETWORKS%22%3A%22aevum%22%2C%22TRUSTED_IP_HEADER%22%3A%22x-vercel-forwarded-for%22%7D&envDescription=Your%20Checkout%20address%20from%20%60make%20deploy-aevum%60.%20Add%20RELAYER_PRIVATE_KEY%20later%20in%20Project%20Settings%20to%20turn%20on%20gasless%20checkout.&envLink=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit%23deploy-the-web-app-to-vercel)
 
 The button copies this repo into your GitHub account and creates a Vercel project with **Root Directory** `web`. It asks for:
 
@@ -360,7 +383,7 @@ contracts/            Foundry project
   script/DeployPay.s.sol  deploys SessionVault + AevumNames
 packages/aevum/       chain config, ABIs, EIP-3009 typed data, getLogsChunked
 web/                  Next.js app (wagmi + RainbowKit)
-  src/app/(pay)/          Aevum Pay consumer UI (dashboard, send, request/invoice, savings, add, settings)
+  src/app/(pay)/          Aevum Pay mobile-first consumer UI (dashboard, send, request/invoice, agents, savings, add, settings)
   src/app/(site)/setup/   Setup check
   src/app/(site)/checkout/  standard + gasless checkout
   src/app/(site)/receipts/  receipt read from the chain
@@ -407,9 +430,9 @@ pnpm example read-payments    # every Paid event, 1,000 blocks at a time
 
 ---
 
-## Submitting your project
+## On-chain activity
 
-Make it easy for judges to check your on-chain activity:
+Aevum Pay's contracts, payments and transfers live on Aevum testnet — check them here:
 
 - Contract addresses on Aevum testnet (`44005`), with explorer links.
 - A link to the exact commit you deployed.
@@ -423,7 +446,7 @@ Read the official rules on the DoraHacks challenge page. They win over anything 
 The organizers confirmed that boilerplate, scaffolding and templates are allowed, as long as their license permits the use. This kit is MIT licensed, so you can build on it.
 
 - Put a permissive open-source license on your repo, usually MIT or Apache 2.0.
-- If you start from this kit, keep its `LICENSE` file (or its copyright notice) and say so in your README, for example: "Based on Aevum Starter Kit (MIT, PQA Labs)".
+- This project is based on the Aevum Starter Kit (MIT, PQA Labs) — see [Licenses and credit](#licenses-and-credit) below and the kit's `LICENSE` file, which is kept in this repo.
 - Keep the original copyright and license headers in any file you copy from another project.
 - Put a short comment above any code snippet you borrow, naming the source repo, author and license.
 - List your third-party dependencies and their licenses in your README or a `NOTICE` file. [NOTICE.md](NOTICE.md) shows one way to do it.
@@ -449,4 +472,5 @@ The organizers confirmed that boilerplate, scaffolding and templates are allowed
 
 ---
 
-MIT licensed, © 2026 PQA Labs. See [LICENSE](LICENSE). Third-party licenses are listed in [NOTICE.md](NOTICE.md).
+Aevum Pay is MIT licensed. Based on the Aevum Starter Kit (MIT, © 2026 PQA Labs) — see [LICENSE](LICENSE).
+Third-party licenses are listed in [NOTICE.md](NOTICE.md).
