@@ -1,12 +1,11 @@
 "use client";
 
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useAccount } from "wagmi";
-import { shortAddress } from "@/lib/pay/format";
 import { useNetwork } from "@/lib/network";
+import { ConnectWalletButton } from "./ConnectWalletButton";
 import { usePay } from "@/lib/pay/store";
 import { ActivityIcon, HomeIcon, KeyIcon, SavingsIcon, SettingsIcon } from "./icons";
 
@@ -22,10 +21,10 @@ const nav: { href: string; label: string; icon: IconType; exact?: boolean }[] = 
 
 export function PayShell({ children }: { children: ReactNode }) {
   const { theme } = usePay();
-  const { net } = useNetwork();
+  const { net, select } = useNetwork();
   const pathname = usePathname();
-  const { address, isConnected } = useAccount();
-  const { openConnectModal } = useConnectModal();
+  const { chainId, isConnected } = useAccount();
+  const wrongNetwork = isConnected && chainId !== net.chain.id;
 
   const active = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -93,17 +92,21 @@ export function PayShell({ children }: { children: ReactNode }) {
                 <span className="dot" aria-hidden="true" />
                 {net.label}
               </span>
-              {isConnected && address ? (
-                <Link href="/settings" className="pay-net pay-addr" title={address} aria-label="Wallet settings">
-                  {shortAddress(address)}
-                </Link>
-              ) : (
-                <button type="button" className="pay-net" style={{ cursor: "pointer" }} onClick={() => openConnectModal?.()}>
-                  Connect
-                </button>
-              )}
+              <ConnectWalletButton small label="Connect wallet" />
             </div>
           </header>
+
+          {wrongNetwork && (
+            <div className="pay-wrongnet" role="alert">
+              <span>
+                Your wallet is on another network. This app is set to <strong style={{ color: "var(--pay-ink)" }}>{net.label} ({net.chain.id})</strong> —
+                balances stay hidden until your wallet switches.
+              </span>
+              <button type="button" onClick={() => select(net.key)}>
+                Switch network
+              </button>
+            </div>
+          )}
 
           <div className="pay-body">{children}</div>
         </div>

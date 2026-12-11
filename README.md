@@ -91,6 +91,7 @@ Full annotated list: [`web/.env.example`](web/.env.example). The Pay-relevant su
 | `QDAY_API_KEY` | for invoice settlement | Merchant Portal `qday_test_…` key (server-only). Names the merchant and marks `payTo` alive for the facilitator |
 | `QDAY_PAY_TO` | no | Default invoice recipient when a request names none |
 | `QDAY_FACILITATOR_URL` / `QDAY_MERCHANT_API_URL` | no | Service overrides (defaults: `signet.qday.info` sandbox / Portal merchant API) |
+| `NEXT_PUBLIC_WC_PROJECT_ID` | no | WalletConnect (Reown Cloud, free at cloud.reown.com) project ID. Set it and the connect modal gains QR for mobile wallets (MetaMask/Rabby/WalletConnect); unset, browser-extension wallets still work via injected |
 
 ### Safety, trust and controls
 
