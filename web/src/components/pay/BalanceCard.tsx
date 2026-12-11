@@ -1,25 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { money, signedMoney } from "@/lib/pay/format";
-import { mockWeekFlow } from "@/lib/pay/mock";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { money, signedMoney, txnAmount } from "@/lib/pay/format";
+import { useNetwork } from "@/lib/network";
 import { usePay } from "@/lib/pay/store";
-import type { AccountKey } from "@/lib/pay/types";
+import type { AccountKey, Txn } from "@/lib/pay/types";
+import { ConnectWalletButton } from "./ConnectWalletButton";
 import { ArrowUpRight, CheckIcon, ChevronDown, ReceiveIcon, TrendIcon, WalletIcon } from "./icons";
 import { MoveSheet } from "./MoveSheet";
 import { Sparkline } from "./Sparkline";
 
 const label: Record<AccountKey, string> = { main: "Main", savings: "Savings" };
 
-const flows: Record<string, { values: number[]; caption: string }> = {
-  "1D": { values: [0, -8, -12, 6, 14, 9, 4], caption: "Today" },
-  "1W": { values: mockWeekFlow, caption: "This week" },
-  "1M": { values: [12, -8, 22, 9, -14, 6, 18, 24, -6, 11, 16, 8], caption: "This month" },
-  All: { values: [6, 12, 4, 18, 26, 14, 22, 8, 30, 24, 12, 36, 28, 40, 34, 46], caption: "All time" },
-};
+/**
+ * Net-flow ranges, bucketed by day from the live transfer timestamps.
+ * There is deliberately no fallback series: with no transfers in a range the
+ * card shows an empty state instead of invented history.
+ */
+const RANGES = {
+  "1W": { days: 7, caption: "This week" },
+  "1M": { days: 30, caption: "This month" },
+  All: { days: 0, caption: "All time" },
+} as const;
+type RangeKey = keyof typeof RANGES;
+const ranges = Object.keys(RANGES) as RangeKey[];
+const DAY_S = 86_400;
 
-const ranges = Object.keys(flows);
+function flowBuckets(txns: Txn[], days: number): number[] {
+  const stamped = txns.filter((t) => t.timestamp !== undefined);
+  if (stamped.length === 0) return [];
+  const now = Math.floor(Date.now() / 1000);
+  const span =
+    days > 0
+      ? days
+      : Math.min(90, Math.max(1, Math.floor((now - Math.min(...stamped.map((t) => t.timestamp!))) / DAY_S) + 1));
+  const values = Array.from({ length: span }, () => 0);
+  for (const txn of stamped) {
+    const ageDays = Math.floor((now - txn.timestamp!) / DAY_S);
+    const idx = span - 1 - ageDays;
+    if (idx >= 0) values[idx] += txnAmount(txn);
+  }
+  return values;
+}
 
 function Odometer({ text }: { text: string }) {
   return (
@@ -34,11 +57,12 @@ function Odometer({ text }: { text: string }) {
 }
 
 export function BalanceCard() {
-  const { active, setActive, balances, activeBalance, netToday } = usePay();
+  const { active, setActive, balances, activeBalance, netToday, txns, live, liveLoading, connected } = usePay();
+  const { net, select } = useNetwork();
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [view, setView] = useState<"account" | "flow">("account");
-  const [range, setRange] = useState("1W");
+  const [range, setRange] = useState<RangeKey>("1W");
   const [animating, setAnimating] = useState(false);
   const [viewHeight, setViewHeight] = useState<number>();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -79,8 +103,16 @@ export function BalanceCard() {
 
   const onFlow = view === "flow";
   const empty = activeBalance === 0;
-  const flow = flows[range];
-  const flowTotal = flow.values.reduce((sum, value) => sum + value, 0);
+  // Connected wallet, but not reading live (wrong chain, or no token configured here).
+  const wrongNetwork = connected && !live;
+  const savingsUnavailable = active === "savings" && balances.savings === undefined;
+  const balanceUnavailable = connected && balances.main === undefined;
+  const flowValues = useMemo(
+    () => (live ? flowBuckets(txns, RANGES[range].days) : []),
+    [live, txns, range],
+  );
+  const flowTotal = flowValues.reduce((sum, value) => sum + value, 0);
+  const flowCaption = RANGES[range].caption;
 
   return (
     <section className="pay-card" aria-label={onFlow ? "Net flow" : `${label[active]} balance`}>
@@ -125,7 +157,7 @@ export function BalanceCard() {
                   }}
                 >
                   <span className="m-name">{label[key]}</span>
-                  <span className="m-bal">{money(balances[key])}</span>
+                  <span className="m-bal">{balances[key] === undefined ? "—" : money(balances[key]!)}</span>
                   {active === key && (
                     <span className="m-check">
                       <CheckIcon size={15} />
@@ -143,10 +175,12 @@ export function BalanceCard() {
           {onFlow ? (
             <>
               <div className="pay-amt">
-                <Odometer text={signedMoney(flowTotal)} />
+                <Odometer text={connected && live ? signedMoney(flowTotal) : "—"} />
                 <span className="tick">tUSD8</span>
                 <span className="pay-sr">
-                  {signedMoney(flowTotal)} tUSD8 net flow, {flow.caption.toLowerCase()}
+                  {connected && live
+                    ? `${signedMoney(flowTotal)} tUSD8 net flow, ${flowCaption.toLowerCase()}`
+                    : "No net-flow data yet"}
                 </span>
               </div>
 
@@ -158,12 +192,54 @@ export function BalanceCard() {
                     </button>
                   ))}
                 </div>
-                <span className="pay-flow-cap">{flow.caption}</span>
+                <span className="pay-flow-cap">{flowCaption}</span>
               </div>
 
-              <Sparkline key={range} values={flow.values} height={54} />
+              {connected && live && flowValues.length > 0 ? (
+                <Sparkline key={range} values={flowValues} height={54} />
+              ) : (
+                <p className="pay-flow-note" style={{ marginTop: 8 }}>
+                  {connected && live
+                    ? "No transfers in this period yet — sent and received tUSD8 will chart here."
+                    : "Connect your wallet and net flow is charted from your real transfers."}
+                </p>
+              )}
 
               <p className="pay-flow-note">Money in minus money out. tUSD8 is stable, so this is cash flow, not price.</p>
+            </>
+          ) : !connected ? (
+            <>
+              <div className="pay-amt">
+                <span className="num">—</span>
+                <span className="tick">tUSD8</span>
+              </div>
+              <p className="pay-sub" style={{ marginTop: 6 }}>
+                No wallet connected. Your real {net.label} balance appears here once you connect — nothing is estimated.
+              </p>
+            </>
+          ) : wrongNetwork ? (
+            <>
+              <div className="pay-amt">
+                <span className="num">—</span>
+                <span className="tick">tUSD8</span>
+              </div>
+              <p className="pay-sub" style={{ marginTop: 6 }}>
+                Your wallet is not on {net.label}, so no balance is loaded. Switch networks to see your tUSD8.
+              </p>
+            </>
+          ) : savingsUnavailable || balanceUnavailable ? (
+            <>
+              <div className="pay-amt">
+                <span className="num">—</span>
+                <span className="tick">tUSD8</span>
+              </div>
+              <p className="pay-sub" style={{ marginTop: 6 }}>
+                {liveLoading
+                  ? "Loading your balance from Aevum…"
+                  : savingsUnavailable
+                    ? `Savings isn't configured on ${net.label} (no SessionVault address) — Main is unaffected.`
+                    : "Balance still loading…"}
+              </p>
             </>
           ) : (
             <>
@@ -184,7 +260,7 @@ export function BalanceCard() {
                   today
                 </div>
               ) : (
-                <div className="pay-chip">Set aside · instant</div>
+                <div className="pay-chip">In SessionVault · withdraw anytime</div>
               )}
             </>
           )}
@@ -192,7 +268,17 @@ export function BalanceCard() {
       </div>
 
       <div className="pay-acts">
-        {empty && active === "main" ? (
+        {!connected ? (
+          <ConnectWalletButton wide label="Connect wallet" />
+        ) : wrongNetwork ? (
+          <button type="button" className="pay-btn blue" style={{ gridColumn: "1 / -1" }} onClick={() => select(net.key)}>
+            Switch to {net.label}
+          </button>
+        ) : savingsUnavailable && active === "savings" ? (
+          <Link href="/send" className="pay-btn blue" style={{ gridColumn: "1 / -1" }}>
+            Send
+          </Link>
+        ) : empty && active === "main" ? (
           <Link href="/add" className="pay-btn blue" style={{ gridColumn: "1 / -1" }}>
             Get test tUSD8
           </Link>

@@ -300,6 +300,78 @@
   white-space: nowrap;
 }
 
+/* The primary connect CTA: accent-filled so it cannot be mistaken for the
+   grey network/status pill (`.pay-net`). */
+.pay-connect-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--pay-accent);
+  color: var(--pay-accent-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--t-press), filter var(--t-press), background var(--t-press);
+}
+
+.pay-connect-btn:hover {
+  filter: brightness(1.1);
+}
+
+.pay-connect-btn:active {
+  transform: scale(0.97);
+}
+
+.pay-connect-btn.sm {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+
+.pay-connect-btn.wide {
+  width: 100%;
+}
+
+.pay-connect-btn.is-address {
+  background: var(--pay-surface-2);
+  border-color: var(--pay-line);
+  color: var(--pay-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-wrongnet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1080px;
+  margin: 0 auto 14px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--pay-line);
+  background: var(--pay-surface-2);
+  color: var(--pay-sub);
+  font-size: 13.5px;
+}
+
+.pay-wrongnet button {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--pay-accent);
+  color: var(--pay-accent-ink);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
 .pay-net .dot {
   width: 7px;
   height: 7px;

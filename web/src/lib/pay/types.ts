@@ -24,17 +24,21 @@ export interface Txn {
   note?: string;
   /** Always positive. Direction comes from `kind`. */
   amount: number;
-  /** Display bucket, precomputed so the mock is hydration-safe. */
+  /** Display bucket (Today / Yesterday / Dec 7), derived from `timestamp` for live rows. */
   when: string;
   time: string;
   status: TxStatus;
+  /** Unix seconds, when the row came from a block. Locally added contacts have none. */
+  timestamp?: number;
   /** Set when the row came from (or settled on) a real chain. */
   hash?: string;
 }
 
 export interface Balances {
-  main: number;
-  savings: number;
+  /** Live ERC-20 balance. Undefined until the read lands (or when not live). */
+  main?: number;
+  /** SessionVault balance. Undefined when the vault is not configured / not loaded. */
+  savings?: number;
 }
 
 export interface PayState {

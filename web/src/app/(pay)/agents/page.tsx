@@ -1,11 +1,11 @@
 "use client";
 
 import { txUrl } from "@aevum-kit/aevum";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useState } from "react";
 import { parseAbi, type Address } from "viem";
 import { useAccount, usePublicClient, useReadContracts, useWriteContract } from "wagmi";
 import { AgentCard } from "@/components/pay/AgentCard";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { Avatar } from "@/components/pay/Avatar";
 import { CreateSessionSheet } from "@/components/pay/CreateSessionSheet";
 import { AlertIcon, KeyIcon, PlusIcon } from "@/components/pay/icons";
@@ -15,22 +15,6 @@ import { money, shortAddress } from "@/lib/pay/format";
 import { vaultAbi, useAgentSpend, useSessions, type SessionInfo } from "@/lib/pay/useSessions";
 
 const namesReverseAbi = parseAbi(["function reverse(address owner) view returns (string)"]);
-
-const DEMO_SESSION: SessionInfo = {
-  id: 1n,
-  agent: "0x065Ce2B32d8c304F4B8bb116079Bbf19A23f6D2b",
-  perPaymentCap: 0.5,
-  dailyCap: 1,
-  totalCap: 1,
-  spentTotal: 0.25,
-  expiresAt: Math.floor(Date.now() / 1000) + 2 * 3600,
-  allowAnyRecipient: false,
-  active: true,
-  paused: false,
-  remainingToday: 0.75,
-  remainingTotal: 0.75,
-  status: "active",
-};
 
 function timeLeft(expiresAt: number) {
   const diff = expiresAt - Math.floor(Date.now() / 1000);
@@ -66,7 +50,6 @@ function CapBar({ label, spent, cap }: { label: string; spent: number; cap: numb
 export default function AgentsPage() {
   const { net } = useNetwork();
   const { address, isConnected } = useAccount();
-  const { openConnectModal } = useConnectModal();
   const { writeContractAsync } = useWriteContract();
   const client = usePublicClient({ chainId: net.chain.id });
   const { configured, sessions, isLoading, refetch } = useSessions();
@@ -76,7 +59,7 @@ export default function AgentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<bigint | null>(null);
 
-  const displaySessions = isConnected ? sessions : [DEMO_SESSION];
+  const displaySessions = sessions;
   const sessionIds = displaySessions.map((s) => s.id);
   const { spends, isLoading: spendsLoading } = useAgentSpend(sessionIds);
 
@@ -177,16 +160,16 @@ export default function AgentsPage() {
         </p>
       </div>
 
-      <AgentCard sessions={displaySessions} spends={spends} />
-
-      {!isConnected && (
-        <div className="pay-note-card">
-          <KeyIcon size={18} />
-          <p>
-            <b>Demo session.</b> This mirrors the live testnet session from Dec 10 (caps 0.5/1/1, spent 0.25).
-            Connect your wallet to create and manage your own.
+      {isConnected ? (
+        <AgentCard sessions={displaySessions} spends={spends} />
+      ) : (
+        <section className="pay-card" aria-label="Connect wallet">
+          <p className="pay-sub" style={{ marginBottom: 14 }}>
+            Connect your wallet to see your agent sessions and budgets. Nothing is shown until then — there is no
+            demo session.
           </p>
-        </div>
+          <ConnectWalletButton wide label="Connect wallet to manage agents" />
+        </section>
       )}
 
       {isConnected && (
@@ -341,12 +324,6 @@ export default function AgentsPage() {
           </div>
         )}
       </section>
-
-      {!isConnected && (
-        <button type="button" className="pay-btn blue wide" onClick={() => openConnectModal?.()}>
-          Connect wallet to manage agents
-        </button>
-      )}
 
       {error && (
         <p style={{ textAlign: "center", fontSize: 13, color: "var(--pay-down)" }} role="alert">

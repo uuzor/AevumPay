@@ -68,7 +68,7 @@ export interface LiveWallet {
  * Reads the connected wallet's tUSD8 transfers and balance straight from Aevum.
  * Returns `active: false` when there is nothing real to read (no wallet, wrong
  * chain, or a local chain where the token address is unknown), so the UI can
- * keep showing the offline demo.
+ * render its connect / switch / empty state instead of any demo data.
  */
 export function useLiveWallet(): LiveWallet {
   const { net } = useNetwork();

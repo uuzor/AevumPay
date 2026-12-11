@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useNetwork } from "@/lib/network";
 import { usePay } from "@/lib/pay/store";
 import { ActivityRow } from "./ActivityRow";
+import { ConnectWalletButton } from "./ConnectWalletButton";
 
 export function RecentActivity({ limit = 4 }: { limit?: number }) {
-  const { txns, contactById, live, liveLoading, liveError, retryActivity } = usePay();
+  const { txns, contactById, live, liveLoading, liveError, retryActivity, connected } = usePay();
+  const { net, select } = useNetwork();
   const items = txns.slice(0, limit);
 
   return (
@@ -26,9 +29,28 @@ export function RecentActivity({ limit = 4 }: { limit?: number }) {
             Try again
           </button>
         </div>
+      ) : !connected ? (
+        <div className="pay-empty">
+          <p>Connect your wallet to see your recent tUSD8 payments.</p>
+          <div style={{ marginTop: 12 }}>
+            <ConnectWalletButton />
+          </div>
+        </div>
+      ) : !live ? (
+        <div className="pay-empty">
+          <p>Your wallet is not on {net.label}.</p>
+          <button
+            type="button"
+            className="pay-link"
+            onClick={() => select(net.key)}
+            style={{ background: "none", border: 0, cursor: "pointer", font: "inherit", marginTop: 8 }}
+          >
+            Switch to {net.label}
+          </button>
+        </div>
       ) : items.length === 0 ? (
         <div className="pay-empty">
-          <p>{live ? "No recent payments for this wallet." : "No payments yet."}</p>
+          <p>No recent payments for this wallet yet.</p>
           <Link href="/send" className="pay-link">
             Send tUSD8
           </Link>

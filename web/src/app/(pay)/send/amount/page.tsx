@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { isAddress } from "viem";
 import { Avatar } from "@/components/pay/Avatar";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { ArrowLeft } from "@/components/pay/icons";
 import { money, shortAddress } from "@/lib/pay/format";
 import { usePay } from "@/lib/pay/store";
@@ -12,7 +13,7 @@ import { usePay } from "@/lib/pay/store";
 function AmountScreen() {
   const router = useRouter();
   const params = useSearchParams();
-  const { contacts, balances, live } = usePay();
+  const { contacts, balances, live, connected } = usePay();
   const [raw, setRaw] = useState("");
   const [note, setNote] = useState("");
 
@@ -23,7 +24,7 @@ function AmountScreen() {
   const address = contact?.address ?? (isAddress(to) ? to : "");
   const name = contact?.name ?? (handle || (address ? shortAddress(address) : ""));
 
-  const available = balances.main;
+  const available = balances.main ?? 0;
   const amount = Number.parseFloat(raw);
   const tooMuch = Number.isFinite(amount) && amount > available;
   const valid = Number.isFinite(amount) && amount > 0 && !tooMuch;
@@ -36,6 +37,24 @@ function AmountScreen() {
           We could not match that recipient.
         </p>
         <Link href="/send" className="pay-btn blue wide" style={{ marginTop: 16 }}>
+          Back to recipients
+        </Link>
+      </div>
+    );
+  }
+
+  if (!connected) {
+    return (
+      <div className="pay-card">
+        <h2 style={{ fontSize: 19, fontWeight: 600 }}>Connect your wallet to send</h2>
+        <p className="pay-sub" style={{ marginTop: 6 }}>
+          Sending moves real tUSD8 from your wallet to {name} ({shortAddress(address)}). There is no demo send —
+          connect first and your available balance loads here.
+        </p>
+        <div style={{ marginTop: 16 }}>
+          <ConnectWalletButton wide label="Connect wallet to send" />
+        </div>
+        <Link href="/send" className="pay-btn ghost wide" style={{ marginTop: 12 }}>
           Back to recipients
         </Link>
       </div>
@@ -78,7 +97,7 @@ function AmountScreen() {
           />
         </div>
         <div className={`pay-hint${tooMuch ? " bad" : ""}`}>
-          {tooMuch ? "You don't have enough tUSD8." : `Available ${money(available)}`}
+          {balances.main === undefined ? "Loading your balance…" : tooMuch ? "You don't have enough tUSD8." : `Available ${money(available)}`}
         </div>
 
         <div className="pay-quick">

@@ -1,5 +1,3 @@
-import { type Address } from "viem";
-import { demoAddress, mockContacts } from "./mock";
 
 /**
  * Contract surface of `contracts/src/AevumNames.sol`.
@@ -31,21 +29,8 @@ export function isHandleName(raw: string) {
 }
 
 /**
- * Until the registry is deployed, the seeded contacts keep their handles working
- * so the send flow and the activity feed can be judged end to end. `@ada` is the
- * demo user in the walkthroughs.
+ * No demo-handle fallback: an unclaimed name must never resolve to an invented
+ * address. If the registry is not configured, handles simply do not resolve —
+ * paste a 0x address instead. (This keeps a connected wallet from ever sending
+ * real tUSD8 to a made-up contact.)
  */
-const demoHandles: Record<string, Address> = Object.fromEntries(
-  mockContacts
-    .filter((contact) => contact.handle)
-    .map((contact) => [normalizeHandle(contact.handle!), contact.address as Address]),
-);
-demoHandles.ada = demoAddress as Address;
-
-export function resolveDemoHandle(name: string): Address | undefined {
-  return demoHandles[normalizeHandle(name)];
-}
-
-export function isDemoHandle(name: string) {
-  return Boolean(resolveDemoHandle(name));
-}

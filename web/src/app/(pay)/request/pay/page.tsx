@@ -4,8 +4,8 @@ import { txUrl } from "@aevum-kit/aevum";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount, useSignTypedData, useSwitchChain } from "wagmi";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { CheckIcon } from "@/components/pay/icons";
 import { explain } from "@/lib/errors";
 import { money, shortAddress } from "@/lib/pay/format";
@@ -42,7 +42,6 @@ function PayInvoiceScreen() {
   const params = useSearchParams();
   const id = params.get("id") ?? "";
   const { address, isConnected, chainId } = useAccount();
-  const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const { signTypedDataAsync } = useSignTypedData();
 
@@ -239,9 +238,9 @@ function PayInvoiceScreen() {
       )}
 
       {!isConnected ? (
-        <button type="button" className="pay-btn blue wide" style={{ marginTop: 18 }} onClick={() => openConnectModal?.()}>
-          Connect wallet to pay
-        </button>
+        <div style={{ marginTop: 18 }}>
+          <ConnectWalletButton wide label="Connect wallet to pay" />
+        </div>
       ) : (
         <button type="button" className="pay-btn blue wide" style={{ marginTop: 18 }} disabled={busy || ownInvoice} onClick={() => void pay()}>
           {busy ? "Waiting for signature…" : wrongChain ? "Switch to Aevum Testnet" : `Pay ${money(Number(invoice.amount))} tUSD8`}

@@ -3,15 +3,15 @@
 import { addressUrl, links } from "@aevum-kit/aevum";
 import Link from "next/link";
 import { useAccount } from "wagmi";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { CopyButton } from "@/components/pay/CopyButton";
 import { ArrowUpRight, InfoIcon, LockIcon, ReceiveIcon, WalletIcon } from "@/components/pay/icons";
-import { demoAddress } from "@/lib/pay/mock";
 
 const DISCORD_URL = "https://discord.gg/bYPhjmrSfK";
 
 export default function AddMoneyPage() {
   const { address: connected, isConnected } = useAccount();
-  const address = connected ?? demoAddress;
+  const address = connected;
   return (
     <>
       <div className="pay-page-title">
@@ -42,24 +42,30 @@ export default function AddMoneyPage() {
           }}
         >
           <div className="pay-eyebrow" style={{ fontSize: 10 }}>
-            {isConnected ? "Your connected wallet" : "Demo address"}
+            {isConnected ? "Your connected wallet" : "No wallet connected"}
           </div>
           <div className="pay-addr" style={{ marginTop: 6, fontSize: 12.5, wordBreak: "break-all", color: "var(--pay-ink)" }}>
-            {address}
+            {address ?? "—"}
           </div>
           {!isConnected && (
             <div className="pay-sub" style={{ marginTop: 6, fontSize: 12 }}>
-              Connect a wallet to receive to your own address.
+              Connect a wallet to receive to your own address. There is no demo address to copy.
             </div>
           )}
         </div>
 
-        <div className="pay-acts" style={{ marginTop: 14, gridTemplateColumns: "1fr auto", alignItems: "center" }}>
-          <CopyButton value={address} label="Copy address" className="pay-btn dark" />
-          <a className="pay-ib" href={addressUrl(address)} target="_blank" rel="noreferrer" aria-label="Open the Aevum explorer">
-            <ArrowUpRight size={18} />
-          </a>
-        </div>
+        {address ? (
+          <div className="pay-acts" style={{ marginTop: 14, gridTemplateColumns: "1fr auto", alignItems: "center" }}>
+            <CopyButton value={address} label="Copy address" className="pay-btn dark" />
+            <a className="pay-ib" href={addressUrl(address)} target="_blank" rel="noreferrer" aria-label="Open the Aevum explorer">
+              <ArrowUpRight size={18} />
+            </a>
+          </div>
+        ) : (
+          <div style={{ marginTop: 14 }}>
+            <ConnectWalletButton wide />
+          </div>
+        )}
 
         <div className="pay-note-card" style={{ marginTop: 16 }}>
           <InfoIcon size={18} />
@@ -87,9 +93,15 @@ export default function AddMoneyPage() {
         <ol className="pay-steps">
           <li>Join the QDay Discord and verify your account.</li>
           <li>
-            Run <span className="pay-kbd">/faucet {address.slice(0, 8)}…</span> with the address above.
+            {address ? (
+              <>
+                Run <span className="pay-kbd">/faucet {address.slice(0, 8)}…</span> with the address above.
+              </>
+            ) : (
+              "Connect your wallet above, then run /faucet with your address."
+            )}
           </li>
-          <li>Come back here. Deposits appear when the wallet flow lands.</li>
+          <li>Come back here — your balance updates once the faucet payment lands.</li>
         </ol>
 
         <div className="pay-acts" style={{ marginTop: 16, gridTemplateColumns: "1fr 1fr" }}>

@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { isAddress } from "viem";
 import { Avatar } from "@/components/pay/Avatar";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { ArrowLeft, ArrowRight, InfoIcon, SearchIcon } from "@/components/pay/icons";
 import { shortAddress } from "@/lib/pay/format";
 import { usePay } from "@/lib/pay/store";
 import { useHandleLookup } from "@/lib/pay/useHandleLookup";
 
 export default function SendPage() {
-  const { contacts } = usePay();
+  const { contacts, connected } = usePay();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const address = isAddress(query.trim()) ? query.trim() : "";
@@ -56,7 +57,7 @@ export default function SendPage() {
             id="recipient"
             className="pay-input"
             style={{ paddingLeft: 42 }}
-            placeholder="Kabir, @aisha, 0x…"
+            placeholder="@handle or 0x… address"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             autoComplete="off"
@@ -101,7 +102,7 @@ export default function SendPage() {
                   <div className="pay-row-note pay-addr">{shortAddress(lookup.address)}</div>
                 </div>
                 <span className="pay-sub" style={{ fontSize: 12 }}>
-                  {lookup.source === "chain" ? "On Aevum" : "Demo handle"}
+                  On Aevum
                 </span>
               </Link>
             ) : lookup.state === "checking" ? (
@@ -131,14 +132,24 @@ export default function SendPage() {
         </section>
       )}
 
+      {!connected && (
+        <section className="pay-card" aria-label="Connect wallet">
+          <p className="pay-sub" style={{ marginBottom: 14 }}>
+            Connect your wallet to send real tUSD8. Your saved recipients and past counterparties appear here —
+            there are no pre-seeded contacts.
+          </p>
+          <ConnectWalletButton wide label="Connect wallet to send" />
+        </section>
+      )}
+
       <section className="pay-card" aria-label="Contacts">
         <div className="pay-sec-head">
           <h2>{needle ? "Results" : "Recent"}</h2>
         </div>
         {matches.length === 0 ? (
           <div className="pay-empty">
-            <p>No one matches.</p>
-            <span className="pay-sub">Paste a 0x address above to send to a new wallet.</span>
+            <p>{needle ? "No one matches." : "No recipients yet."}</p>
+            <span className="pay-sub">Paste a 0x address above to send to a new wallet. People you pay are saved here for next time.</span>
           </div>
         ) : (
           <div className="pay-pick">

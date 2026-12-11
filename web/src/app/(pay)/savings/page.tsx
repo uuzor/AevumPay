@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 import { ActivityRow } from "@/components/pay/ActivityRow";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { MoveSheet } from "@/components/pay/MoveSheet";
+import { useNetwork } from "@/lib/network";
 import { usePay } from "@/lib/pay/store";
 import type { AccountKey } from "@/lib/pay/types";
 
 export default function SavingsPage() {
-  const { balances, txns, contactById } = usePay();
+  const { balances, txns, contactById, connected, live } = usePay();
+  const { net } = useNetwork();
+  const savingsConfigured = Boolean(net.vault);
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState<AccountKey>("main");
 
@@ -25,35 +29,53 @@ export default function SavingsPage() {
       <section className="pay-card" aria-label="Savings balance">
         <div className="pay-eyebrow">Savings balance</div>
         <div className="pay-amt" style={{ overflow: "visible", height: "auto" }}>
-          <span className="num">{balances.savings.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          <span className="num">
+            {balances.savings === undefined
+              ? "—"
+              : balances.savings.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
           <span className="tick">tUSD8</span>
         </div>
         <p className="pay-sub" style={{ marginTop: 6 }}>
-          Instant in and out. No lock-up, and no yield is promised.
+          {!connected
+            ? "Connect your wallet to see your real SessionVault balance."
+            : !savingsConfigured
+              ? `SessionVault is not configured on ${net.label}, so there is no Savings balance to show.`
+              : balances.savings === undefined
+                ? `Loading your SessionVault balance from ${net.label}…`
+                : "Held in SessionVault. Deposit from Main, withdraw anytime — no yield is promised."}
         </p>
 
-        <div className="pay-acts">
-          <button
-            type="button"
-            className="pay-btn blue"
-            onClick={() => {
-              setFrom("main");
-              setOpen(true);
-            }}
-          >
-            Move in
-          </button>
-          <button
-            type="button"
-            className="pay-btn dark"
-            onClick={() => {
-              setFrom("savings");
-              setOpen(true);
-            }}
-          >
-            Move out
-          </button>
-        </div>
+        {!connected ? (
+          <div style={{ marginTop: 18 }}>
+            <ConnectWalletButton wide />
+          </div>
+        ) : (
+          <div className="pay-acts">
+            <button
+              type="button"
+              className="pay-btn blue"
+              disabled={!savingsConfigured || balances.main === undefined}
+              onClick={() => {
+                setFrom("main");
+                setOpen(true);
+              }}
+            >
+              Move in
+            </button>
+            <button
+              type="button"
+              className="pay-btn dark"
+              disabled={!savingsConfigured || balances.savings === undefined}
+              onClick={() => {
+                setFrom("savings");
+                setOpen(true);
+              }}
+            >
+              Move out
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="pay-card" aria-label="How savings works">
@@ -68,7 +90,7 @@ export default function SavingsPage() {
           </div>
           <div className="d-row">
             <span>Held in</span>
-            <b>Your wallet (demo)</b>
+            <b>{savingsConfigured ? "SessionVault (on-chain)" : "Not configured"}</b>
           </div>
         </div>
       </section>
@@ -79,7 +101,7 @@ export default function SavingsPage() {
         </div>
         {moves.length === 0 ? (
           <div className="pay-empty">
-            <p>Nothing moved yet.</p>
+            <p>{connected ? "Nothing moved yet." : "Connect a wallet to see vault deposits and withdrawals."}</p>
           </div>
         ) : (
           <div className="pay-list">
@@ -92,8 +114,10 @@ export default function SavingsPage() {
 
       <div className="pay-note-card">
         <p>
-          <b>Not a vault contract yet.</b> In this build, Savings is a second local balance so the flow can be reviewed.
-          The on-chain vault is the next step, and until then no yield is promised anywhere in the app.
+          <b>Savings is your SessionVault balance</b> — the same on-chain vault that funds agent budgets on the
+          Agents page. Deposits and withdrawals settle as real tUSD8 transfers, and no yield is promised anywhere
+          in the app.
+          {connected && !live ? " Switch your wallet to the app network to load it." : ""}
         </p>
       </div>
 

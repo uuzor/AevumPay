@@ -1,25 +1,21 @@
 "use client";
 
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
 import { useAccount, useDisconnect } from "wagmi";
 import { Avatar } from "@/components/pay/Avatar";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { CopyButton } from "@/components/pay/CopyButton";
-import { ChevronRight, InfoIcon, LockIcon } from "@/components/pay/icons";
+import { ChevronRight, InfoIcon } from "@/components/pay/icons";
 import { usePay } from "@/lib/pay/store";
 import { useNetwork } from "@/lib/network";
 import { shortAddress } from "@/lib/pay/format";
-import { demoAddress } from "@/lib/pay/mock";
-
-const DEMO_ADDRESS = demoAddress;
 
 export default function SettingsPage() {
   const { theme, setTheme, live } = usePay();
   const { net } = useNetwork();
   const { address, isConnected } = useAccount();
   const { disconnect } = useDisconnect();
-  const { openConnectModal } = useConnectModal();
-  const profileAddress = address ?? DEMO_ADDRESS;
+  const profileAddress = address;
 
   return (
     <>
@@ -30,20 +26,24 @@ export default function SettingsPage() {
       <section className="pay-card" aria-label="Profile">
         <div className="pay-savings">
           <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
-            <Avatar name={isConnected ? "Connected wallet" : "Demo wallet"} hue={218} size={52} />
+            <Avatar name={isConnected ? "Connected wallet" : "No wallet"} hue={218} size={52} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.02em" }}>
-                {isConnected ? "Connected wallet" : "Demo wallet"}
+                {isConnected ? "Connected wallet" : "No wallet connected"}
               </div>
               <div className="pay-addr" style={{ marginTop: 2 }}>
-                {shortAddress(profileAddress)}
+                {profileAddress ? shortAddress(profileAddress) : "—"}
               </div>
             </div>
           </div>
-          <CopyButton value={profileAddress} />
+          {profileAddress && <CopyButton value={profileAddress} />}
         </div>
         <div className="pay-chip" style={{ marginTop: 16 }}>
-          {live ? "Aevum Testnet · tUSD8 · live balance" : "Aevum Testnet · tUSD8 · demo data"}
+          {live
+            ? `${net.label} · tUSD8 · live balance`
+            : isConnected
+              ? `${net.label} · switch your wallet to load live data`
+              : "Not connected · balances load from your wallet, never demo data"}
         </div>
         <div className="pay-acts" style={{ gridTemplateColumns: "1fr" }}>
           {isConnected ? (
@@ -51,9 +51,7 @@ export default function SettingsPage() {
               Disconnect wallet
             </button>
           ) : (
-            <button type="button" className="pay-btn blue" onClick={() => openConnectModal?.()}>
-              Connect wallet
-            </button>
+            <ConnectWalletButton wide label="Connect wallet" />
           )}
         </div>
       </section>
@@ -69,15 +67,6 @@ export default function SettingsPage() {
               Light
             </button>
           </div>
-        </div>
-        <div className="g-row">
-          <span className="k">
-            Reduce motion
-            <small>Honours your system setting too</small>
-          </span>
-          <span className="v">
-            <LockIcon size={14} /> Soon
-          </span>
         </div>
       </section>
 
@@ -103,20 +92,15 @@ export default function SettingsPage() {
       </section>
 
       <section className="pay-group" aria-label="Security">
-        <div className="g-row">
+        <Link href="/agents" className="g-row">
           <span className="k">
-            Sessions and limits
-            <small>Scoped session keys and spending caps</small>
+            Sessions and agents
+            <small>Scoped session keys, spending caps, pause and revoke</small>
           </span>
-          <span className="v">Phase 2</span>
-        </div>
-        <div className="g-row">
-          <span className="k">
-            Connected apps and agents
-            <small>Review, pause and revoke access</small>
+          <span className="v">
+            <ChevronRight size={16} />
           </span>
-          <span className="v">Phase 2</span>
-        </div>
+        </Link>
       </section>
 
       <section className="pay-group" aria-label="Developer tools">
@@ -149,8 +133,9 @@ export default function SettingsPage() {
       <div className="pay-note-card">
         <InfoIcon size={18} />
         <p>
-          <b>No custody, no accounts.</b> Aevum Pay never holds your funds and never stores a password. With a wallet
-          connected, balances and recent payments are read from Aevum; without one, the app shows demo data.
+          <b>No custody, no accounts.</b> Aevum Pay never holds your funds and never stores a password. Balances and
+          recent payments are read live from your connected wallet; without one, the app shows empty states, not
+          demo data. Contacts you save stay in this browser only.
         </p>
       </div>
     </>

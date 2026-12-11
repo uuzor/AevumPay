@@ -1,10 +1,10 @@
 "use client";
 
 import { erc20Abi, TUSD8_ADDRESS } from "@aevum-kit/aevum";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useState } from "react";
 import { formatUnits, parseAbi, parseUnits, zeroAddress, type Address, type Hash } from "viem";
 import { useAccount, usePublicClient, useReadContract, useWriteContract } from "wagmi";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { InfoIcon } from "@/components/pay/icons";
 import { explain } from "@/lib/errors";
 import { useNetwork } from "@/lib/network";
@@ -29,7 +29,6 @@ const registryAbi = parseAbi([
 export default function MarketPage() {
   const { net } = useNetwork();
   const { address, isConnected } = useAccount();
-  const { openConnectModal } = useConnectModal();
   const { writeContractAsync } = useWriteContract();
   const client = usePublicClient({ chainId: net.chain.id });
 
@@ -190,9 +189,9 @@ export default function MarketPage() {
         )}
 
         {!isConnected ? (
-          <button type="button" className="pay-btn blue wide" style={{ marginTop: 18 }} onClick={() => openConnectModal?.()}>
-            Connect wallet
-          </button>
+          <div style={{ marginTop: 18 }}>
+            <ConnectWalletButton wide label="Connect wallet" />
+          </div>
         ) : isListed ? (
           myListing ? (
             <button

@@ -1,11 +1,12 @@
 "use client";
 
 import { authorizationWindow, checkoutAbi, checkoutTypedData, erc20Abi, txUrl } from "@aevum-kit/aevum";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { parseUnits, type Hash, type Hex } from "viem";
-import { useAccount, useConfig, useReadContract } from "wagmi";
+import { useAccount, useConfig, useReadContract, useSwitchChain } from "wagmi";
 import { readContract, signTypedData, simulateContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { CheckIcon } from "@/components/Icons";
 import { useToken } from "@/components/useToken";
@@ -36,6 +37,8 @@ export default function CheckoutPage() {
   const hasExplorer = net.hasExplorer;
   const config = useConfig();
   const { address, isConnected, chainId } = useAccount();
+  const { openConnectModal } = useConnectModal();
+  const { switchChainAsync } = useSwitchChain();
   const onChain = isConnected && chainId === appChain.id;
   const token = useToken();
 
@@ -172,7 +175,25 @@ export default function CheckoutPage() {
     if (busy) return ["Check your wallet…", mode === "gasless" ? "Waiting for relayer…" : "Check your wallet…", "Confirming…"][step] ?? "Working…";
     return mode === "gasless" ? `Sign & pay ${demoOrder.total} ${token.symbol}` : `Approve & pay ${demoOrder.total} ${token.symbol}`;
   })();
-  const ctaDisabled = !onChain || !checkoutAddress || busy || (!enoughBalance && phase !== "done");
+  // Disconnected / wrong-network states are actions, not dead disabled buttons:
+  // the CTA opens the connect modal or asks the wallet to switch.
+  const ctaDisabled = Boolean(busy || !checkoutAddress || (!enoughBalance && phase !== "done" && isConnected && onChain));
+  const onCta = async () => {
+    if (!isConnected) {
+      openConnectModal?.();
+      return;
+    }
+    if (!onChain) {
+      try {
+        await switchChainAsync({ chainId: appChain.id });
+      } catch (e) {
+        setError(explain(e));
+        setPhase("error");
+      }
+      return;
+    }
+    void onPay();
+  };
 
   return (
     <main className="shell">
@@ -293,7 +314,7 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          <button type="button" className="btn big block" disabled={ctaDisabled} onClick={onPay}>
+          <button type="button" className="btn big block" disabled={ctaDisabled} onClick={() => void onCta()}>
             {cta}
           </button>
           <p className="fine">

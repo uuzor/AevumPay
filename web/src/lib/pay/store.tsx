@@ -1,13 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { parseUnits } from "viem";
-import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { formatUnits, isAddress, parseUnits } from "viem";
+import { useAccount, usePublicClient, useReadContract, useWriteContract } from "wagmi";
 import { erc20Abi, TUSD8_ADDRESS } from "@aevum-kit/aevum";
 import { useNetwork } from "@/lib/network";
 import { useLiveWallet } from "./live";
-import { mockBalances, mockContacts, mockTxns } from "./mock";
+import { vaultAbi } from "./useSessions";
 import { shortAddress, txnAmount } from "./format";
 import type { AccountKey, Balances, Contact, Txn } from "./types";
 
@@ -41,24 +41,25 @@ interface PayContextValue {
   activeBalance: number;
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  /** True when balances and activity come from the connected wallet, not the demo. */
+  /** True when balances and activity come from the connected wallet. */
   live: boolean;
+  /** A wallet is connected at all (may still be on the wrong chain — see `live`). */
+  connected: boolean;
   /** The live transfer scan is still running; activity is not settled yet. */
   liveLoading: boolean;
   /** The live transfer scan failed; activity rows should not be trusted as empty. */
   liveError: boolean;
   /** Re-runs the live transfer scan (activity error state). */
   retryActivity: () => void;
-  /** Mock settlement: moves value between the two local accounts. */
-  move: (from: AccountKey, to: AccountKey, amount: number) => void;
-  /** Sends tUSD8 on chain when a wallet is connected, otherwise records a local demo payment. */
+  /** Moves tUSD8 between Main and Savings (SessionVault deposit/withdraw) on chain. */
+  move: (from: AccountKey, to: AccountKey, amount: number) => Promise<void>;
+  /** Sends tUSD8 on chain. Throws when no wallet is connected — there is no demo send. */
   send: (args: SendArgs) => Promise<SendResult>;
 }
 
 const PayContext = createContext<PayContextValue | null>(null);
 
-const nowLabel = () =>
-  new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+const CONTACTS_KEY = "aevum-pay-contacts";
 
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
@@ -85,10 +86,54 @@ export function PayProvider({ children }: { children: ReactNode }) {
   const walletLive = useLiveWallet();
 
   const [active, setActive] = useState<AccountKey>("main");
-  const [localBalances, setLocalBalances] = useState<Balances>(mockBalances);
-  const [contacts, setContacts] = useState<Contact[]>(mockContacts);
-  const [localTxns, setLocalTxns] = useState<Txn[]>(mockTxns);
+  // No seeded demo data: contacts start empty and only grow from people the
+  // user actually pays (persisted below) or peers found in live transfers.
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const contactsLoaded = useRef(false);
   const [theme, setThemeState] = useState<Theme>("dark");
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(CONTACTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Contact[];
+        if (Array.isArray(parsed)) {
+          setContacts(
+            parsed.filter(
+              (c): c is Contact =>
+                Boolean(c) && typeof c.id === "string" && typeof c.name === "string" && isAddress(c.address),
+            ),
+          );
+        }
+      }
+    } catch {
+      // Corrupt/blocked storage: start with no saved contacts rather than failing.
+    }
+    contactsLoaded.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!contactsLoaded.current) return;
+    try {
+      window.localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
+    } catch {
+      // Storage can be blocked; contacts just won't persist.
+    }
+  }, [contacts]);
+
+  // Savings is the SessionVault balance (real, on-chain), not a local bucket.
+  // Undefined until the vault is configured on this network and the read lands.
+  const vaultBalanceRead = useReadContract({
+    address: net.vault,
+    abi: vaultAbi,
+    functionName: "balanceOf",
+    args: wallet ? [wallet] : undefined,
+    chainId: appChain.id,
+    query: {
+      enabled: Boolean(net.vault && wallet && chainId === appChain.id),
+      refetchInterval: 30_000,
+    },
+  });
 
   useEffect(() => {
     const stored = window.localStorage.getItem("aevum-pay-theme");
@@ -100,13 +145,15 @@ export function PayProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem("aevum-pay-theme", next);
   }, []);
 
-  // A real on-chain balance replaces the demo number, but only once it has loaded.
+  // Balances are only ever the live reads. Undefined means "not loaded /
+  // not available" and the UI must render that as an empty/loading state,
+  // never as a number.
   const balances = useMemo<Balances>(
-    () =>
-      walletLive.active && walletLive.balance !== undefined
-        ? { main: walletLive.balance, savings: localBalances.savings }
-        : localBalances,
-    [walletLive.active, walletLive.balance, localBalances],
+    () => ({
+      main: walletLive.balance,
+      savings: vaultBalanceRead.data !== undefined ? Number(formatUnits(vaultBalanceRead.data, 6)) : undefined,
+    }),
+    [walletLive.balance, vaultBalanceRead.data],
   );
 
   /** Recipients met on chain: enough to draw an avatar and a name. */
@@ -132,28 +179,37 @@ export function PayProvider({ children }: { children: ReactNode }) {
 
   const contactById = useCallback((id?: string) => allContacts.find((c) => c.id === id), [allContacts]);
 
-  // Chain rows win over the demo list once the scan has succeeded; a saved
-  // contact is reused when its address matches. While loading or failed the
-  // list stays empty and the UI says so, instead of flashing fake demo rows
-  // or a false "no payments".
+  // Activity is only ever the live scan. Disconnected / wrong-chain / still
+  // loading all read as an empty list and the UI renders the matching
+  // connect / switch / loading state — never seeded rows.
   const txns = useMemo<Txn[]>(() => {
-    if (!walletLive.active) return localTxns;
-    if (!walletLive.ready) return [];
+    if (!walletLive.active || !walletLive.ready) return [];
+    const vaultLower = net.vault?.toLowerCase();
     return walletLive.transfers.map((transfer) => {
       const lower = transfer.peer.toLowerCase();
       const saved = contacts.find((contact) => contact.address.toLowerCase() === lower);
+      // Transfers to/from the SessionVault are Savings deposits/withdrawals.
+      const kind =
+        vaultLower && lower === vaultLower
+          ? transfer.direction === "in"
+            ? "move-in"
+            : "move-out"
+          : transfer.direction === "in"
+            ? "receive"
+            : "send";
       return {
         id: transfer.id,
-        kind: transfer.direction === "in" ? "receive" : "send",
+        kind: kind as Txn["kind"],
         contactId: saved?.id ?? `addr-${lower}`,
         amount: transfer.amount,
         when: dayBucket(transfer.timestamp),
         time: clock(transfer.timestamp),
         status: "done" as const,
+        timestamp: transfer.timestamp,
         hash: transfer.hash,
       };
     });
-  }, [walletLive.active, walletLive.ready, walletLive.transfers, localTxns, contacts]);
+  }, [walletLive.active, walletLive.ready, walletLive.transfers, contacts, net.vault]);
 
   const addContact = useCallback((address: string, handle?: string) => {
     const id = `addr-${address.toLowerCase()}`;
@@ -178,65 +234,59 @@ export function PayProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const move = useCallback(
-    (from: AccountKey, to: AccountKey, amount: number) => {
-      if (walletLive.active) return;
-      if (!(amount > 0) || from === to || localBalances[from] < amount) return;
-      setLocalBalances((b) => ({ ...b, [from]: b[from] - amount, [to]: b[to] + amount }));
-      setLocalTxns((list) => [
-        {
-          id: `mv-${crypto.randomUUID()}`,
-          kind: from === "main" ? "move-out" : "move-in",
-          note: from === "main" ? "Set aside" : "Moved back",
-          amount,
-          when: "Today",
-          time: nowLabel(),
-          status: "done",
-        },
-        ...list,
-      ]);
+    async (from: AccountKey, to: AccountKey, amount: number) => {
+      if (!(amount > 0) || from === to) throw new Error("Choose an amount greater than zero.");
+      if (!wallet) throw new Error("Connect your wallet to move money.");
+      if (chainId !== appChain.id) throw new Error(`Switch your wallet to ${net.label} before moving money.`);
+      const vault = net.vault;
+      if (!vault || !client) {
+        throw new Error(`Savings (SessionVault) is not configured on ${net.label}. Set NEXT_PUBLIC_VAULT_${net.key.toUpperCase()} in web/.env.local.`);
+      }
+      const amt = parseUnits(amount.toFixed(2), 6);
+      if (to === "savings") {
+        const tokenAddr = await client.readContract({ address: vault, abi: vaultAbi, functionName: "token" });
+        const allowance = await client.readContract({ address: tokenAddr, abi: erc20Abi, functionName: "allowance", args: [wallet, vault] });
+        if (allowance < amt) {
+          const approveHash = await writeContractAsync({ address: tokenAddr, abi: erc20Abi, functionName: "approve", args: [vault, amt], chainId: appChain.id });
+          await client.waitForTransactionReceipt({ hash: approveHash });
+        }
+        const hash = await writeContractAsync({ address: vault, abi: vaultAbi, functionName: "deposit", args: [amt], chainId: appChain.id });
+        await client.waitForTransactionReceipt({ hash });
+      } else {
+        const hash = await writeContractAsync({ address: vault, abi: vaultAbi, functionName: "withdraw", args: [amt], chainId: appChain.id });
+        await client.waitForTransactionReceipt({ hash });
+      }
+      void queryClient.invalidateQueries();
     },
-    [localBalances, walletLive.active],
+    [appChain.id, chainId, client, net, queryClient, wallet, writeContractAsync],
   );
 
   const send = useCallback(
-    async ({ contactId, address, amount, note }: SendArgs): Promise<SendResult> => {
+    async ({ address, amount, note }: SendArgs): Promise<SendResult> => {
       const id = `tx-${crypto.randomUUID()}`;
 
-      if (isConnected && chainId !== appChain.id) {
+      if (!isConnected || !wallet) {
+        throw new Error("Connect your wallet to send tUSD8.");
+      }
+      if (chainId !== appChain.id) {
         throw new Error(`Switch your wallet to ${net.label} before sending.`);
       }
-
-      // The real path: a plain ERC-20 transfer, then wait for inclusion so the
-      // receipt can link to a transaction the user can verify.
-      if (walletLive.active && wallet && token && client) {
-        const hash = await writeContractAsync({
-          address: token,
-          abi: erc20Abi,
-          functionName: "transfer",
-          args: [address as `0x${string}`, parseUnits(amount.toFixed(2), 6)],
-          chainId: appChain.id,
-        });
-        await client.waitForTransactionReceipt({ hash });
-        void queryClient.invalidateQueries({ queryKey: ["pay-transfers"] });
-        return { id, hash };
+      if (!walletLive.active || !token || !client) {
+        throw new Error(`Sending is not available on ${net.label} yet — the token address is not configured for this network.`);
       }
 
-      // Offline demo: keep the flow walkable without a wallet.
-      setLocalBalances((b) => ({ ...b, main: Math.max(0, b.main - amount) }));
-      setLocalTxns((list) => [
-        {
-          id,
-          kind: "send",
-          contactId,
-          note: note?.trim() || undefined,
-          amount,
-          when: "Today",
-          time: nowLabel(),
-          status: "done",
-        },
-        ...list,
-      ]);
-      return { id };
+      // A plain ERC-20 transfer, then wait for inclusion so the receipt can
+      // link to a transaction the user can verify.
+      const hash = await writeContractAsync({
+        address: token,
+        abi: erc20Abi,
+        functionName: "transfer",
+        args: [address as `0x${string}`, parseUnits(amount.toFixed(2), 6)],
+        chainId: appChain.id,
+      });
+      await client.waitForTransactionReceipt({ hash });
+      void queryClient.invalidateQueries();
+      return { id, hash };
     },
     [appChain.id, chainId, client, isConnected, net.label, queryClient, token, wallet, walletLive.active, writeContractAsync],
   );
@@ -256,10 +306,11 @@ export function PayProvider({ children }: { children: ReactNode }) {
       contactById,
       addContact,
       netToday,
-      activeBalance: balances[active],
+      activeBalance: balances[active] ?? 0,
       theme,
       setTheme,
       live: walletLive.active,
+      connected: isConnected,
       liveLoading: walletLive.active && walletLive.isLoading,
       liveError: walletLive.failed,
       retryActivity: walletLive.refetchTransfers,
@@ -277,6 +328,7 @@ export function PayProvider({ children }: { children: ReactNode }) {
       theme,
       setTheme,
       walletLive.active,
+      isConnected,
       walletLive.isLoading,
       walletLive.failed,
       walletLive.refetchTransfers,

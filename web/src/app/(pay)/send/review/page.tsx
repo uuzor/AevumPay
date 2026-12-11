@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { isAddress } from "viem";
 import { Avatar } from "@/components/pay/Avatar";
+import { ConnectWalletButton } from "@/components/pay/ConnectWalletButton";
 import { CloseIcon } from "@/components/pay/icons";
 import { SlideToConfirm } from "@/components/pay/SlideToConfirm";
 import { explain } from "@/lib/errors";
@@ -15,7 +16,7 @@ import { useHandleLookup } from "@/lib/pay/useHandleLookup";
 function ReviewScreen() {
   const router = useRouter();
   const params = useSearchParams();
-  const { contacts, balances, addContact, send, live } = usePay();
+  const { contacts, balances, addContact, send, live, connected } = usePay();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,16 +45,24 @@ function ReviewScreen() {
 
   const [whole, cents] = money(Number.isFinite(amount) ? amount : 0).split(".");
 
-  if (!address || !Number.isFinite(amount) || amount <= 0 || amount > balances.main) {
+  if (!address || !Number.isFinite(amount) || amount <= 0 || amount > (balances.main ?? 0)) {
     return (
       <div className="pay-card" style={{ maxWidth: 456, width: "100%" }}>
         <h2 style={{ fontSize: 20, fontWeight: 600 }}>This payment can&apos;t be reviewed</h2>
         <p className="pay-sub" style={{ marginTop: 6 }}>
-          The amount or recipient is missing, or the balance changed.
+          {!connected
+            ? "Connect your wallet first — payments are sent from your live balance, never a demo one."
+            : "The amount or recipient is missing, or the balance changed."}
         </p>
-        <Link href="/send" className="pay-btn blue wide" style={{ marginTop: 16 }}>
-          Start again
-        </Link>
+        {!connected ? (
+          <div style={{ marginTop: 16 }}>
+            <ConnectWalletButton wide label="Connect wallet to send" />
+          </div>
+        ) : (
+          <Link href="/send" className="pay-btn blue wide" style={{ marginTop: 16 }}>
+            Start again
+          </Link>
+        )}
       </div>
     );
   }

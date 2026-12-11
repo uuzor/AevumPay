@@ -4,19 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import { zeroAddress, type Address } from "viem";
 import { useReadContract } from "wagmi";
 import { useNetwork } from "@/lib/network";
-import { isHandleName, normalizeHandle, namesAbi, resolveDemoHandle } from "./names";
+import { isHandleName, normalizeHandle, namesAbi } from "./names";
 
 export type HandleLookup = {
   name: string;
   state: "idle" | "invalid" | "checking" | "found" | "missing";
   address?: Address;
-  source?: "chain" | "demo";
+  source?: "chain";
 };
 
 /**
- * Resolve `@name` against the deployed AevumNames registry, then against the
- * seeded demo handles. The chain always wins; the demo map is the fallback so
- * the flow works before the registry address is configured.
+ * Resolve `@name` against the deployed AevumNames registry only. There is no
+ * demo fallback: an unclaimed handle reports `missing`, never an invented
+ * address a connected wallet could pay for real.
  */
 export function useHandleLookup(raw: string): HandleLookup {
   const { net } = useNetwork();
@@ -52,8 +52,6 @@ export function useHandleLookup(raw: string): HandleLookup {
       return { name, state: "found", address: data, source: "chain" };
     }
 
-    const demo = resolveDemoHandle(name);
-    if (demo) return { name, state: "found", address: demo, source: "demo" };
     return { name, state: "missing" };
   }, [raw, name, eligible, settled, isFetching, data, net.names]);
 }

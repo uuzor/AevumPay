@@ -101,7 +101,7 @@ function ReceiptScreen() {
         <p className="pay-sub" style={{ marginTop: 18, fontSize: 12 }}>
           {hash
             ? `Signed by your wallet and confirmed on Aevum. Transaction ${shortAddress(hash)}.`
-            : "Demo receipt · nothing was sent on-chain. Connect a wallet to send real tUSD8."}
+            : "No transaction hash on this receipt — nothing was sent on-chain."}
         </p>
       </div>
     </div>
